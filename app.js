@@ -137,7 +137,7 @@ const ccyRank = (cd, dir) => { if (!cd) return '—'; const e = Object.entries(c
 function setupRow(r) {
   const [bt, bc] = E.bTxt(r.V.dir), s = r.X.s, d = r.ins.d;
   return `<div class="setup" data-id="${r.ins.id}"><div class="row"><b>${r.ins.name}</b><span class="bias ${bc}">${bt}</span><span class="st ${stCls(r.X.state)}">${r.X.state}</span><span class="sc">${fmt(r.X.total, 1)}</span></div>
-    ${s ? `<div class="sub">Entry ${fmt(s.en, d)} · SL ${fmt(s.sl, d)} · TP1 ${fmt(s.tp[0], d)} · TP2 ${fmt(s.tp[1], d)} · R:R 1:${fmt(s.rr, 1)}</div>` : ''}</div>`;
+    ${s ? `<div class="sub">Entry ${fmt(s.en, d)} · SL ${fmt(s.sl, d)} · TP1 ${fmt(s.tp[0], d)} · TP2 ${fmt(s.tp[1], d)} · TP3 ${fmt(s.tp[2], d)} · R:R 1:${fmt(s.rr, 1)}</div>` : ''}</div>`;
 }
 const stCls = s => s.startsWith('In zona') ? 'zone' : s.startsWith('Vicino') ? 'near' : s.startsWith('Blocc') ? 'blk' : '';
 function renderTodayEv() {
@@ -172,11 +172,11 @@ async function renderScanner(force) {
   const fund = fundOf(), G = E.goldDrivers(await drivers(), D.macro);
   const rows = await scanAll(fund, G, force);
   const tfc = b => `<i class="tfd ${E.bTxt(b)[1]}"></i>`;
-  $('#scanTbl').innerHTML = `<table><thead><tr><th>Strumento</th><th>Prezzo</th><th>15m 1H 4H D</th><th>Tecnica</th><th>Fondam.</th><th>Punteggio</th><th>Stato</th><th>Entry</th><th>SL</th><th>TP1 / TP2</th><th>R:R</th></tr></thead><tbody>
+  $('#scanTbl').innerHTML = `<table><thead><tr><th>Strumento</th><th>Prezzo</th><th>15m 1H 4H D</th><th>Tecnica</th><th>Fondam.</th><th>Punteggio</th><th>Stato</th><th>Entry</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>R:R</th></tr></thead><tbody>
     ${rows.map(r => { const d = r.ins.d, s = r.X.s, [bt, bc] = E.bTxt(r.V.dir), [ft, fc] = E.bTxt(r.X.fdir);
       return `<tr class="click" data-id="${r.ins.id}"><td><b>${r.ins.name}</b></td><td class="mono">${fmt(r.V.A.last, d)}</td><td>${['15m', '1h', '4h', '1d'].map(t => tfc(r.R[t].a.bias)).join('')}</td>
       <td class="${bc}">${bt} · ${fmt(r.V.cv, 1)}</td><td class="${fc}">${ft}</td><td><span class="sc">${fmt(r.X.total, 1)}</span></td><td><span class="st ${stCls(r.X.state)}">${r.X.state}</span>${r.ev.length ? `<div class="sub">${r.ev[0].country} ${r.ev[0].title} alle ${hhmm(r.ev[0].ts)}</div>` : ''}</td>
-      <td class="mono">${s ? fmt(s.en, d) : '—'}</td><td class="mono">${s ? fmt(s.sl, d) : '—'}</td><td class="mono">${s ? fmt(s.tp[0], d) + ' / ' + fmt(s.tp[1], d) : '—'}</td><td class="mono">${s ? '1:' + fmt(s.rr, 1) : '—'}</td></tr>`; }).join('')}</tbody></table>`;
+      <td class="mono">${s ? fmt(s.en, d) : '—'}</td><td class="mono">${s ? fmt(s.sl, d) : '—'}</td><td class="mono">${s ? s.tp.map(p => fmt(p, d)).join(' / ') : '—'}</td><td class="mono">${s ? '1:' + fmt(s.rr, 1) : '—'}</td></tr>`; }).join('')}</tbody></table>`;
   bindOpen('#scanTbl');
 }
 function bindOpen(sel) { document.querySelectorAll(sel + ' [data-id]').forEach(el => el.onclick = () => openIns(el.dataset.id)); }
@@ -214,7 +214,7 @@ async function renderAnalysis() {
       <div class="kv"><span>S1 / S2</span><span>${fmt(fp.S1, d)} · ${fmt(fp.S2, d)}</span></div>`;
     const inv = V.dir > 0 ? `Una chiusura sotto ${fmt(A.sl, d)} rompe la struttura rialzista.` : V.dir < 0 ? `Una chiusura sopra ${fmt(A.sh, d)} rompe la struttura ribassista.` : '';
     $('#scen').innerHTML = `<h3>Scenari operativi</h3>` + (V.sc.length ? V.sc.map(s => `<div class="scn"><h4 class="${s.c}">${s.t}</h4><p>${s.k === 'pull' ? `Attendere il prezzo in zona ${fmt(Math.min(...s.zone), d)}–${fmt(Math.max(...s.zone), d)} (Fibonacci 50–61,8%) e un segnale di rifiuto.` : `Chiusura oltre ${fmt(s.en, d)}, poi retest del livello.`}</p>
-      <div class="kv"><span>Entry</span><span>${fmt(s.en, d)}</span></div><div class="kv"><span>Stop loss</span><span>${fmt(s.sl, d)}</span></div><div class="kv"><span>TP1 / TP2</span><span>${fmt(s.tp[0], d)} · ${fmt(s.tp[1], d)}</span></div><div class="kv"><span>R:R TP1</span><span class="${s.rr >= 1.5 ? 'up' : s.rr < 1 ? 'dn' : ''}">1:${fmt(s.rr, 2)}</span></div>
+      <div class="kv"><span>Entry</span><span>${fmt(s.en, d)}</span></div><div class="kv"><span>Stop loss</span><span>${fmt(s.sl, d)}</span></div>${s.tp.map((p, i) => `<div class="kv"><span>TP${i + 1}</span><span>${fmt(p, d)}</span></div>`).join('')}<div class="kv"><span>R:R TP1</span><span class="${s.rr >= 1.5 ? 'up' : s.rr < 1 ? 'dn' : ''}">1:${fmt(s.rr, 2)}</span></div>
       <button class="ghost sm" onclick="toRisk(${s.en},${s.sl},${s.tp[0]},'${ins.id}')">Calcola lotti</button></div>`).join('') + `<div class="scn"><h4 class="neu">Invalidazione</h4><p>${inv}</p></div>`
       : `<div class="scn"><h4 class="neu">Range: attendere</h4><p>Prezzo nel box ${fmt(A.bl, d)}–${fmt(A.bh, d)}. Operare solo dopo una rottura confermata.</p></div>`);
     $('#aSes').innerHTML = sesTable(R, ins); $('#aHtf').innerHTML = htfTable(R, ins);

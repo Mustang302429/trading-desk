@@ -205,7 +205,7 @@ const hhmm = ts => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', m
   // ---- riepilogo delle 7:30 ----
   const minutes = rn.h * 60 + rn.m;
   if (state.brief !== rn.day && minutes >= 7 * 60 + 30 && minutes < 10 * 60) {
-    const top = scan.slice(0, 5).map(s => { const [bt] = E.bTxt(s.dir); return `<b>${s.name}</b> ${f(s.last, s.d)} · ${bt} · ${f(s.total, 1)}/10 · ${s.state}${s.s ? `\n   Entry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP ${f(s.s.tp[0], s.d)}` : ''}`; }).join('\n');
+    const top = scan.slice(0, 5).map(s => { const [bt] = E.bTxt(s.dir); return `<b>${s.name}</b> ${f(s.last, s.d)} · ${bt} · ${f(s.total, 1)}/10 · ${s.state}${s.s ? `\n   Entry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP1 ${f(s.s.tp[0], s.d)} · TP2 ${f(s.s.tp[1], s.d)} · TP3 ${f(s.s.tp[2], s.d)}` : ''}`; }).join('\n');
     const xau = scan.find(s => s.id === 'XAUUSD');
     const ses = xau?.ses?.s?.map(x => `${x.name}: ${f(x.l, 2)} – ${f(x.h, 2)}`).join('\n') || '';
     const ev = today.filter(e => e.impact === 'High').slice(0, 8).map(e => `${hhmm(e.ts)} ${e.country} ${esc(e.title)}${e.forecast ? ` (prev. ${esc(e.forecast)}, prec. ${esc(e.previous)})` : ''}`).join('\n') || 'Nessun evento ad alto impatto';
@@ -224,7 +224,7 @@ const hhmm = ts => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', m
   // ---- avvisi prezzo in zona ----
   for (const s of scan.filter(s => s.state === 'In zona di ingresso')) {
     const k = 'z' + s.id + rn.day + (s.s?.en || 0).toFixed(s.d); if (state.sent[k]) continue;
-    const okZ = await tg(`<b>SETUP · ${s.name} in zona di ingresso</b> (${f(s.total, 1)}/10)\n${esc(s.s.t)}\nEntry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP1 ${f(s.s.tp[0], s.d)} · TP2 ${f(s.s.tp[1], s.d)}\nAttendi conferma sul grafico.`); if (okZ) state.sent[k] = now;
+    const okZ = await tg(`<b>SETUP · ${s.name} in zona di ingresso</b> (${f(s.total, 1)}/10)\n${esc(s.s.t)}\nEntry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP1 ${f(s.s.tp[0], s.d)} · TP2 ${f(s.s.tp[1], s.d)} · TP3 ${f(s.s.tp[2], s.d)}\nAttendi conferma sul grafico.`); if (okZ) state.sent[k] = now;
   }
   // ---- notizie rilevanti ----
   const HOT = /breaking|urgent|fed |fomc|powell|cpi|nfp|payrolls|rate (hike|cut)|ecb|lagarde|boj|gold (surges|plunges|hits|record)|oro (record|crolla|vola)|tariff|dazi/i;

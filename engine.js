@@ -77,6 +77,8 @@
       sc.push({ k: 'pull', t: 'Short su ritracciamento', c: 'dn', side: -1, zone: [z, z2], en: (z + z2) / 2, sl: Math.max(z2, A.sh) + A.atr * 0.5, tp: [A.sl, A.sl - A.atr * 2] });
       sc.push({ k: 'brk', t: 'Short su breakdown & retest', c: 'dn', side: -1, en: A.bl, sl: A.bl + A.atr * 1.5, tp: [A.bl - A.atr * 2, A.bl - A.atr * 3.5] });
     }
+    // 3 TP come DeskTrader: TP2 a meta' tra TP1 e TP finale
+    sc.forEach(s => s.tp = [s.tp[0], (s.tp[0] + s.tp[1]) / 2, s.tp[1]]);
     sc.forEach(s => s.rr = Math.abs(s.tp[0] - s.en) / Math.abs(s.en - s.sl));
     return { fb, sc };
   };
