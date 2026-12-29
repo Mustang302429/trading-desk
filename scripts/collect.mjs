@@ -143,9 +143,29 @@ async function news() {
 
 // ---------- Telegram ----------
 const TG = process.env.TELEGRAM_TOKEN, CHAT = process.env.TELEGRAM_CHAT_ID;
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const pausa = s => new Promise(r => setTimeout(r, s * 1000));
+let tgErr = 0, tgGiu = 0; // tgGiu: errori consecutivi; dopo 2 si rimanda tutto al prossimo giro
+// Restituisce true solo se Telegram conferma la consegna (HTTP 2xx e ok:true)
 async function tg(text) {
-  if (!TG || !CHAT) return;
-  try { await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: CHAT, text, parse_mode: 'HTML', disable_web_page_preview: true }) }); } catch (e) { log('tg', e.message); }
+  if (!TG || !CHAT) { tgErr++; console.log('::warning::Telegram: token o chat id mancanti, avviso non inviato'); return false; }
+  if (tgGiu >= 2) { tgErr++; return false; }
+  let why = '';
+  for (let i = 0; i < 3; i++) {
+    let wait = 2 * (i + 1);
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TG}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: CHAT, text, parse_mode: 'HTML', disable_web_page_preview: true }), signal: AbortSignal.timeout(15000) });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j?.ok === true) { tgGiu = 0; return true; }
+      why = `HTTP ${r.status} ${j?.description || 'risposta non valida'}`;
+      if (r.status === 429) { wait = j?.parameters?.retry_after || 5; if (wait > 60) break; }
+      else if (r.status < 500) break; // errore nel messaggio o nella configurazione: riprovare subito non serve
+    } catch (e) { why = e.name === 'TimeoutError' ? 'nessuna risposta entro 15 secondi' : 'errore di rete'; }
+    if (i < 2) await pausa(wait);
+  }
+  tgErr++; if (!why.startsWith('HTTP 400')) tgGiu++; // un messaggio rifiutato non deve bloccare gli altri
+  console.log(`::warning::Telegram: avviso non inviato (${why}), nuovo tentativo al prossimo giro`);
+  return false;
 }
 const romeNow = () => { const p = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', year: 'numeric', month: '2-digit', day: '2-digit', hour12: false }).formatToParts(new Date()); const g = k => p.find(x => x.type === k).value; return { day: `${g('year')}-${g('month')}-${g('day')}`, h: +g('hour'), m: +g('minute') }; };
 const f = (v, d) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -188,32 +208,32 @@ const hhmm = ts => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', m
     const top = scan.slice(0, 5).map(s => { const [bt] = E.bTxt(s.dir); return `<b>${s.name}</b> ${f(s.last, s.d)} · ${bt} · ${f(s.total, 1)}/10 · ${s.state}${s.s ? `\n   Entry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP ${f(s.s.tp[0], s.d)}` : ''}`; }).join('\n');
     const xau = scan.find(s => s.id === 'XAUUSD');
     const ses = xau?.ses?.s?.map(x => `${x.name}: ${f(x.l, 2)} – ${f(x.h, 2)}`).join('\n') || '';
-    const ev = today.filter(e => e.impact === 'High').slice(0, 8).map(e => `${hhmm(e.ts)} ${e.country} ${e.title}${e.forecast ? ` (prev. ${e.forecast}, prec. ${e.previous})` : ''}`).join('\n') || 'Nessun evento ad alto impatto';
+    const ev = today.filter(e => e.impact === 'High').slice(0, 8).map(e => `${hhmm(e.ts)} ${e.country} ${esc(e.title)}${e.forecast ? ` (prev. ${esc(e.forecast)}, prec. ${esc(e.previous)})` : ''}`).join('\n') || 'Nessun evento ad alto impatto';
     const MAJ = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'USDCAD', 'AUDUSD', 'NZDUSD'];
     const fx = MAJ.map(id => scan.find(s => s.id === id)).filter(Boolean).map(s => { const a = s.ses?.s?.find(x => x.id === 'asia') || s.ses?.s?.[0]; const pip = s.d >= 4 ? 1e4 : 100; return `${s.name} ${f(s.last, s.d)} · ieri ${f(s.lv.pdl, s.d)}–${f(s.lv.pdh, s.d)}${a ? ` · Asia ${f(a.l, s.d)}–${f(a.h, s.d)}` : ''} · ADR ${Math.round(s.lv.adr * pip)} pip`; }).join('\n');
     const cv = Object.entries(cd).sort((a, b) => b[1].score - a[1].score).map(([c, v]) => `${c} ${v.verdict[1] === 'up' ? '▲' : v.verdict[1] === 'dn' ? '▼' : '■'}`).join(' · ');
-    const head = items.slice(0, 4).map(n => `• ${n.t} (${n.s})`).join('\n');
-    await tg(`<b>Trading Desk · riepilogo ${rn.day.split('-').reverse().join('/')}</b>\n\n<b>Oro – driver macro:</b> ${gold.verdict[0]}\n${xau ? `XAU/USD ${f(xau.last, 2)} · ieri ${f(xau.lv.pdl, 2)} – ${f(xau.lv.pdh, 2)} · ADR ${f(xau.lv.adr, 1)}\n` : ''}${ses ? `<b>Sessioni oro (oggi):</b>\n${ses}\n` : ''}\n<b>Valute – driver (dalla più forte):</b>\n${cv}\n\n<b>Valute principali:</b>\n${fx}\n\n<b>Migliori setup:</b>\n${top}\n\n<b>Eventi ad alto impatto oggi:</b>\n${ev}\n\n<b>Notizie:</b>\n${head}\n\n<i>Ipotesi condizionate, non consulenza.</i>`);
-    state.brief = rn.day;
+    const head = items.slice(0, 4).map(n => `• ${esc(n.t)} (${esc(n.s)})`).join('\n');
+    const okBrief = await tg(`<b>Trading Desk · riepilogo ${rn.day.split('-').reverse().join('/')}</b>\n\n<b>Oro – driver macro:</b> ${gold.verdict[0]}\n${xau ? `XAU/USD ${f(xau.last, 2)} · ieri ${f(xau.lv.pdl, 2)} – ${f(xau.lv.pdh, 2)} · ADR ${f(xau.lv.adr, 1)}\n` : ''}${ses ? `<b>Sessioni oro (oggi):</b>\n${ses}\n` : ''}\n<b>Valute – driver (dalla più forte):</b>\n${cv}\n\n<b>Valute principali:</b>\n${fx}\n\n<b>Migliori setup:</b>\n${top}\n\n<b>Eventi ad alto impatto oggi:</b>\n${ev}\n\n<b>Notizie:</b>\n${head}\n\n<i>Ipotesi condizionate, non consulenza.</i>`);
+    if (okBrief) state.brief = rn.day;
   }
   // ---- avvisi eventi (entro 30 min) ----
   for (const e of cal.filter(e => e.impact === 'High' && e.ts - now > 0 && e.ts - now <= 30 * 6e4)) {
     const k = 'ev' + e.ts + e.title; if (state.sent[k]) continue;
-    await tg(`<b>EVENTO tra ${Math.round((e.ts - now) / 6e4)} min</b> · ${e.country} ${e.title}${e.forecast ? `\nPrevisione ${e.forecast} · precedente ${e.previous}` : ''}\nEvita nuovi ingressi sulle coppie in ${e.country}.`); state.sent[k] = now;
+    const okEv = await tg(`<b>EVENTO tra ${Math.round((e.ts - now) / 6e4)} min</b> · ${e.country} ${esc(e.title)}${e.forecast ? `\nPrevisione ${esc(e.forecast)} · precedente ${esc(e.previous)}` : ''}\nEvita nuovi ingressi sulle coppie in ${e.country}.`); if (okEv) state.sent[k] = now;
   }
   // ---- avvisi prezzo in zona ----
   for (const s of scan.filter(s => s.state === 'In zona di ingresso')) {
     const k = 'z' + s.id + rn.day + (s.s?.en || 0).toFixed(s.d); if (state.sent[k]) continue;
-    await tg(`<b>SETUP · ${s.name} in zona di ingresso</b> (${f(s.total, 1)}/10)\n${s.s.t}\nEntry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP1 ${f(s.s.tp[0], s.d)} · TP2 ${f(s.s.tp[1], s.d)}\nAttendi conferma sul grafico.`); state.sent[k] = now;
+    const okZ = await tg(`<b>SETUP · ${s.name} in zona di ingresso</b> (${f(s.total, 1)}/10)\n${esc(s.s.t)}\nEntry ${f(s.s.en, s.d)} · SL ${f(s.s.sl, s.d)} · TP1 ${f(s.s.tp[0], s.d)} · TP2 ${f(s.s.tp[1], s.d)}\nAttendi conferma sul grafico.`); if (okZ) state.sent[k] = now;
   }
   // ---- notizie rilevanti ----
   const HOT = /breaking|urgent|fed |fomc|powell|cpi|nfp|payrolls|rate (hike|cut)|ecb|lagarde|boj|gold (surges|plunges|hits|record)|oro (record|crolla|vola)|tariff|dazi/i;
   let nN = 0;
   for (const n of items.filter(n => now - n.ts < 30 * 6e4 && HOT.test(n.t))) {
     const k = 'n' + n.t.slice(0, 60); if (state.sent[k] || nN >= 3) continue;
-    await tg(`<b>NEWS</b> ${n.t}\n<i>${n.s} · ${hhmm(n.ts)}</i>\n${n.l}`); state.sent[k] = now; nN++;
+    if (await tg(`<b>NEWS</b> ${esc(n.t)}\n<i>${esc(n.s)} · ${hhmm(n.ts)}</i>\n${esc(n.l)}`)) { state.sent[k] = now; nN++; }
   }
   for (const k in state.sent) if (now - state.sent[k] > 3 * 864e5) delete state.sent[k];
   wr('state.json', state);
-  log('ok', scan.length, 'strumenti', items.length, 'news');
+  log('ok', scan.length, 'strumenti', items.length, 'news', tgErr, 'avvisi non inviati');
 })();

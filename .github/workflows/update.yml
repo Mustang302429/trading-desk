@@ -1,8 +1,10 @@
 name: Aggiorna dati
 on:
-  schedule:
-    - cron: '*/15 * * * *'
+  # Avvio principale: servizio esterno che chiama workflow_dispatch ogni 15 minuti
   workflow_dispatch:
+  # Riserva: GitHub puo' ritardare o saltare gli orari programmati
+  schedule:
+    - cron: '7,37 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -11,6 +13,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
